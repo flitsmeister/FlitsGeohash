@@ -5,6 +5,7 @@ import CoreLocation
 extension LengthedGeohash {
     /// Encodes a valid coordinate. Points on a cell boundary belong to the
     /// cell on the lower side of that boundary.
+    @inlinable
     public init(_ coordinate: CLLocationCoordinate2D) {
         precondition(CLLocationCoordinate2DIsValid(coordinate), "Invalid coordinate")
         let grid = GeohashGrid(length: Self.length)
@@ -14,13 +15,14 @@ extension LengthedGeohash {
     /// Lists cells from west to east, starting at the northern edge.
     /// Invalid centers and negative or nonfinite deltas return an empty array.
     /// Bounds clip at the world edges. Coverage stops after 100,000 steps.
+    @inlinable
     public static func hashesForRegion(
         centerCoordinate: CLLocationCoordinate2D,
         latitudeDelta: CLLocationDegrees,
         longitudeDelta: CLLocationDegrees
     ) -> [Self] {
         let center = centerCoordinate
-        guard abs(center.latitude) <= 90, abs(center.longitude) <= 180,
+        guard CLLocationCoordinate2DIsValid(center),
               latitudeDelta.isFinite, latitudeDelta >= 0,
               longitudeDelta.isFinite, longitudeDelta >= 0 else {
             return []
@@ -51,24 +53,29 @@ extension LengthedGeohash {
     }
 }
 
-private struct GeohashGrid {
-    let longitudeBits: Int
-    let latitudeBits: Int
+@usableFromInline
+struct GeohashGrid {
+    @usableFromInline let longitudeBits: Int
+    @usableFromInline let latitudeBits: Int
 
+    @inlinable
     init(length: Int) {
         longitudeBits = (length * 5 + 1) / 2
         latitudeBits = length * 5 / 2
     }
 
+    @inlinable
     func column(_ longitude: Double) -> UInt64 {
         Self.index(longitude, limit: 180, bits: longitudeBits)
     }
 
+    @inlinable
     func row(_ latitude: Double) -> UInt64 {
         Self.index(latitude, limit: 90, bits: latitudeBits)
     }
 
-    private static func index(_ value: Double, limit: Double, bits: Int) -> UInt64 {
+    @inlinable
+    static func index(_ value: Double, limit: Double, bits: Int) -> UInt64 {
         guard value > -limit else { return 0 }
         guard value < limit else { return (1 << bits) - 1 }
 
@@ -82,6 +89,7 @@ private struct GeohashGrid {
         return UInt64(half + lower) >> (30 - bits)
     }
 
+    @usableFromInline
     static func cellCount(width: UInt64, height: UInt64) -> Int {
         // Even a full 12-character grid fits in 60 bits. Apply the traversal
         // limit before converting to Int, including on 32-bit platforms.
@@ -93,6 +101,7 @@ private struct GeohashGrid {
         return Int(min(size, budget + 1 + rowStarts))
     }
 
+    @usableFromInline
     func packed(x: UInt64, y: UInt64) -> UInt64 {
         let longitude = Self.spread(x)
         let latitude = Self.spread(y)

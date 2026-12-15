@@ -1,3 +1,4 @@
+@usableFromInline
 enum GeohashBase32 {
     private static let alphabet = Array("0123456789bcdefghjkmnpqrstuvwxyz".utf8)
     private static let digits: [UInt8] = {
@@ -11,6 +12,7 @@ enum GeohashBase32 {
         return table
     }()
 
+    @usableFromInline
     static func parse(_ string: String, length: Int) -> UInt64? {
         var string = string
         return string.withUTF8 { bytes in
@@ -25,6 +27,7 @@ enum GeohashBase32 {
         }
     }
 
+    @usableFromInline
     static func string(_ bits: UInt64, length: Int) -> String {
         func write(_ bytes: UnsafeMutableBufferPointer<UInt8>) {
             var value = bits

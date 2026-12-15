@@ -33,12 +33,14 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     }
 
     /// Accepts ASCII geohash digits in either case. The output is lowercase.
+    @inlinable
     public init?(string: String) {
         guard let bits = GeohashBase32.parse(string, length: Self.length) else { return nil }
         rawValue = bits
     }
 
     /// Formats the full lowercase geohash, including leading zero digits.
+    @inlinable
     public var string: String {
         GeohashBase32.string(rawValue, length: Self.length)
     }
