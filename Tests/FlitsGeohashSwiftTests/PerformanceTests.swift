@@ -10,7 +10,6 @@ import XCTest
 import CoreLocation
 #endif
 import FlitsGeohash
-import FlitsGeohashC
 
 final class PerformanceTests: XCTestCase {
     
@@ -114,7 +113,7 @@ private extension PerformanceTests {
         }
     }
     
-    // 100,000 encodes/sample = 20,000 coordinates x 5 passes at geohash length 5.
+    // 250,000 encodes/sample = 50,000 coordinates x 5 passes at geohash length 5.
     static func runHashPerformance() {
         Self.run(passes: 5) {
             for coordinate in Self.coordinates {
@@ -123,7 +122,7 @@ private extension PerformanceTests {
         }
     }
     
-    // 100,000 north-adjacent lookups/sample = 20,000 hashes x 5 passes.
+    // 250,000 north-adjacent lookups/sample = 50,000 hashes x 5 passes.
     static func runAdjacentPerformance() {
         Self.run(passes: 5) {
             for hash in Self.geohashes {
@@ -132,7 +131,7 @@ private extension PerformanceTests {
         }
     }
     
-    // 20,000 neighbor lookups/sample = 20,000 hashes.
+    // 50,000 neighbor lookups/sample = 50,000 hashes.
     static func runNeighborsPerformance() {
         for hash in Self.geohashes {
             _ = Geohash.neighbors(hash: hash)

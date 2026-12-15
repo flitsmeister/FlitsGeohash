@@ -13,10 +13,8 @@ let package = Package(
     targets: [
         .target(
             name: "FlitsGeohash",
-            dependencies: ["FlitsGeohashC"],
             path: "Sources/FlitsGeohashSwift"
         ),
-        .target(name: "FlitsGeohashC"),
         .testTarget(
             name: "FlitsGeohashSwiftTests",
             dependencies: ["FlitsGeohash"]

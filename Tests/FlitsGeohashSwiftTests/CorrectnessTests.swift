@@ -4,7 +4,6 @@ import CoreLocation
 #endif
 
 import FlitsGeohash
-import FlitsGeohashC
 
 final class CorrectnessTests: XCTestCase {
 
@@ -105,19 +104,20 @@ final class CorrectnessTests: XCTestCase {
                 GeohashLength8.length,
                 GeohashLength9.length,
                 GeohashLength10.length,
-                GeohashLength11.length
+                GeohashLength11.length,
+                GeohashLength12.length
             ],
-            Array(1...11).map(UInt32.init)
+            Array(1...12).map(UInt32.init)
         )
     }
 
     func testTypedGeohashInitializers() {
         XCTAssertEqual(Geohash11(Fixture.coordinate).string, Fixture.hash11)
-        XCTAssertEqual(Geohash5(string: Fixture.hash5).string, Fixture.hash5)
+        XCTAssertEqual(Geohash5(string: Fixture.hash5)?.string, Fixture.hash5)
     }
 
-    func testTypedGeohashAdjacent() {
-        let geohash = Geohash11(string: Fixture.hash11)
+    func testTypedGeohashAdjacent() throws {
+        let geohash = try XCTUnwrap(Geohash11(string: Fixture.hash11))
 
         XCTAssertEqual(geohash.adjacent(direction: .north), Geohash11(string: Fixture.north))
         XCTAssertEqual(geohash.adjacent(direction: .east), Geohash11(string: Fixture.east))
@@ -125,23 +125,28 @@ final class CorrectnessTests: XCTestCase {
         XCTAssertEqual(geohash.adjacent(direction: .west), Geohash11(string: Fixture.west))
     }
 
-    func testTypedGeohashNeighborsAndNeighborSets() {
-        let geohash = Geohash11(string: Fixture.hash11)
+    func testTypedGeohashNeighborsAndNeighborSets() throws {
+        func parse(_ text: String) throws -> Geohash11 {
+            try XCTUnwrap(Geohash11(string: text))
+        }
+
+        let geohash = try parse(Fixture.hash11)
         let neighbors = geohash.neighbors()
-        let expected = Geohash11.Neighbors(
-            north: .init(string: Fixture.north),
-            south: .init(string: Fixture.south),
-            west: .init(string: Fixture.west),
-            east: .init(string: Fixture.east),
-            northWest: .init(string: Fixture.northWest),
-            northEast: .init(string: Fixture.northEast),
-            southWest: .init(string: Fixture.southWest),
-            southEast: .init(string: Fixture.southEast)
+        let expected = try Geohash11.Neighbors(
+            north: parse(Fixture.north),
+            south: parse(Fixture.south),
+            west: parse(Fixture.west),
+            east: parse(Fixture.east),
+            northWest: parse(Fixture.northWest),
+            northEast: parse(Fixture.northEast),
+            southWest: parse(Fixture.southWest),
+            southEast: parse(Fixture.southEast)
         )
+        let expectedSet = try Set(Fixture.stringNeighbors.map(parse))
 
         XCTAssertEqual(neighbors, expected)
-        XCTAssertEqual(neighbors.allNeighbors, Fixture.typedNeighbors)
-        XCTAssertEqual(neighbors.allNeighbors(and: geohash), Fixture.typedNeighbors.union([geohash]))
+        XCTAssertEqual(neighbors.allNeighbors, expectedSet)
+        XCTAssertEqual(neighbors.allNeighbors(and: geohash), expectedSet.union([geohash]))
     }
 
     func testTypedGeohashToLowerLength() {
@@ -190,15 +195,6 @@ final class CorrectnessTests: XCTestCase {
         XCTAssertGreaterThan(hashes.count, 1000)
     }
 
-    func testFreeingHashArrayWorks() {
-        var array = GEOHASH_hashes_for_region(52, 5, 0.02, 0.02, 6)
-        GEOHASH_free_array(&array)
-
-        XCTAssertEqual(array.count, 0, "After free, count should be zero")
-        XCTAssertNil(array.hashes, "After free, hashes should be nil")
-        XCTAssertEqual(array.capacity, 0, "After free, capacity should be zero")
-    }
-
     func testEdgeAlignedRegion() {
         let hashes = Geohash.hashesForRegion(
             centerCoordinate: .init(latitude: 0, longitude: 0),
@@ -238,15 +234,5 @@ private enum Fixture {
         northEast,
         southWest,
         southEast
-    ]
-    static let typedNeighbors: Set<Geohash11> = [
-        .init(string: north),
-        .init(string: south),
-        .init(string: west),
-        .init(string: east),
-        .init(string: northWest),
-        .init(string: northEast),
-        .init(string: southWest),
-        .init(string: southEast)
     ]
 }
