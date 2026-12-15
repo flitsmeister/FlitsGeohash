@@ -28,6 +28,39 @@ final class CorrectnessTests: XCTestCase {
         XCTAssertEqual(Geohash.adjacent(hash: Fixture.hash11, direction: .west), Fixture.west)
     }
 
+    func testStringLookupsRejectMalformedHashesRegardlessOfCarry() {
+        func checkInvalid(_ text: String, line: UInt = #line) {
+            for direction: Geohash.Direction in [.north, .south, .west, .east] {
+                XCTAssertNil(Geohash.adjacent(hash: text, direction: direction), line: line)
+            }
+            XCTAssertNil(Geohash.neighbors(hash: text), line: line)
+        }
+
+        for text in ["", "!s", "s!", "é0", "0é", "u4🌐s", "u4pru\0", "u4pru\0s", "a", "I", "l", "O"] {
+            checkInvalid(text)
+        }
+        checkInvalid(String(repeating: "s", count: 23))
+        // A non-border suffix can hide a malformed prefix if validation only
+        // checks the digits affected by the move.
+        for index in 0..<22 {
+            var bytes = [UInt8](repeating: UInt8(ascii: "s"), count: 22)
+            bytes[index] = 0
+            checkInvalid(String(decoding: bytes, as: UTF8.self))
+        }
+    }
+
+    func testStringLookupsAcceptAllLengthsAndPreserveUntouchedCase() throws {
+        for length in 1...22 {
+            let text = String(repeating: "Z", count: length)
+            let neighbors = try XCTUnwrap(Geohash.neighbors(hash: text))
+            XCTAssertEqual(neighbors.northEast, String(repeating: "0", count: length))
+            XCTAssertEqual(Geohash.adjacent(hash: text, direction: .east), neighbors.east)
+        }
+        let mixed = try XCTUnwrap(Geohash.neighbors(hash: "U4pRU"))
+        XCTAssertEqual(mixed.east, "U4pRv")
+        XCTAssertEqual(mixed.east, Geohash.adjacent(hash: "U4pRU", direction: .east))
+    }
+
     func testGeohashAdjacentHandlesWorldBoundaryHashes() {
         let cases: [(hash: String, direction: Geohash.Direction, expected: String)] = [
             ("bpbpbp", .north, "000000"),
@@ -43,8 +76,8 @@ final class CorrectnessTests: XCTestCase {
         }
     }
 
-    func testGeohashNeighborsAndNeighborSets() {
-        let neighbors = Geohash.neighbors(hash: Fixture.hash11)
+    func testGeohashNeighborsAndNeighborSets() throws {
+        let neighbors = try XCTUnwrap(Geohash.neighbors(hash: Fixture.hash11))
 
         XCTAssertEqual(neighbors.north, Fixture.north)
         XCTAssertEqual(neighbors.south, Fixture.south)
@@ -61,7 +94,7 @@ final class CorrectnessTests: XCTestCase {
         )
     }
 
-    func testGeohashNeighborsHandlesOriginAdjacentGeneratedHashes() {
+    func testGeohashNeighborsHandlesOriginAdjacentGeneratedHashes() throws {
         let originAdjacentHashes = Geohash.hashesForRegion(
             centerCoordinate: .init(latitude: 0, longitude: 0),
             latitudeDelta: 0.01,
@@ -72,7 +105,7 @@ final class CorrectnessTests: XCTestCase {
         XCTAssertEqual(Set(originAdjacentHashes), Set(["7zzzzz", "ebpbpb", "kpbpbp", "s00000"]))
 
         for hash in originAdjacentHashes {
-            let neighbors = Geohash.neighbors(hash: hash)
+            let neighbors = try XCTUnwrap(Geohash.neighbors(hash: hash))
 
             XCTAssertTrue(neighbors.allNeighbors.allSatisfy { $0.count == hash.count })
             XCTAssertTrue(neighbors.allNeighbors.allSatisfy { !$0.isEmpty })

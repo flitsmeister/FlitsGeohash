@@ -75,7 +75,7 @@ final class PackedGeohashTests: XCTestCase {
                 XCTAssertEqual(neighbors.northWest, cell(x - 1, y + 1))
                 XCTAssertEqual(neighbors.southEast, cell(x + 1, y - 1))
                 XCTAssertEqual(neighbors.southWest, cell(x - 1, y - 1))
-                XCTAssertEqual(Set(neighbors.allNeighbors.map(\.string)), Geohash.neighbors(hash: center.string).allNeighbors)
+                XCTAssertEqual(Set(neighbors.allNeighbors.map(\.string)), Geohash.neighbors(hash: center.string)?.allNeighbors)
             }
         }
         XCTAssertEqual(cells.count, columns * rows)
@@ -86,7 +86,7 @@ final class PackedGeohashTests: XCTestCase {
         XCTAssertEqual(maximum.neighbors().northEast.rawValue, 0)
         XCTAssertEqual(maximum.adjacent(direction: .east).string, "bpbpbpbpbpbp")
         let long = String(repeating: "z", count: 22)
-        XCTAssertEqual(Geohash.neighbors(hash: long).northEast, String(repeating: "0", count: 22))
+        XCTAssertEqual(Geohash.neighbors(hash: long)?.northEast, String(repeating: "0", count: 22))
         XCTAssertEqual(Geohash.adjacent(hash: "U4PRUYDQQVJ", direction: .east), "U4PRUYDQQVn")
     }
 

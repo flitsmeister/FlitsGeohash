@@ -9,7 +9,7 @@ struct GeohashGrid {
     private let latitudeBits: Int
 
     init(length: UInt32) {
-        precondition((1...22).contains(length), "Geohash length must be in 1...22")
+        precondition(length > 0 && length <= GeohashBase32.maximumLength, "Geohash length must be in 1...22")
         longitudeBits = (Int(length) * 5 + 1) / 2
         latitudeBits = Int(length) * 5 / 2
     }
@@ -24,7 +24,9 @@ struct GeohashGrid {
 
     private static func index(_ value: Double, limit: Double, bits: Int) -> UInt64 {
         guard value > -limit else { return 0 }
-        guard value <= limit else { return (1 << bits) - 1 }
+        // At 55 bits, rounding can put the positive endpoint one cell below
+        // the last index. Clip before quantizing so both bounds agree.
+        let value = min(value, limit)
 
         // A 45-bit grid leaves 8 of Double's 53 significant bits for the
         // multiplier (90 or 180), so every boundary is exactly representable.
@@ -65,22 +67,31 @@ struct GeohashGrid {
         longitudeDelta: Double,
         transform: (Cell) -> Result
     ) -> [Result] {
+        guard abs(center.latitude) <= 90, abs(center.longitude) <= 180,
+              latitudeDelta.isFinite, latitudeDelta >= 0,
+              longitudeDelta.isFinite, longitudeDelta >= 0 else {
+            return []
+        }
+
         let west = Self.index(center.longitude - longitudeDelta / 2, limit: 180, bits: longitudeBits)
         let east = Self.index(center.longitude + longitudeDelta / 2, limit: 180, bits: longitudeBits)
         let north = Self.index(center.latitude + latitudeDelta / 2, limit: 90, bits: latitudeBits)
         let south = Self.index(center.latitude - latitudeDelta / 2, limit: 90, bits: latitudeBits)
-        let xMask: UInt64 = (1 << longitudeBits) - 1
-        let yMask: UInt64 = (1 << latitudeBits) - 1
 
-        // Preserve the original traversal budget. Each step moves east, or
-        // south for a single column. Starting the next row is free.
+        let width = east - west + 1
+        let height = north - south + 1
+        let (size, overflow) = width.multipliedReportingOverflow(by: height)
         let budget: UInt64 = 100_000
-        let width = ((east &- west) & xMask) + 1
-        let height = ((north &- south) & yMask) + 1
-        let rowStarts = width == 1 ? 0 : budget / (width - 1)
-        let limit = budget + 1 + rowStarts
-        // Cap both dimensions before multiplying. A full grid can have 2^110 cells.
-        let count = Int(min(limit, min(width, limit) * min(height, limit)))
+        let count: Int
+        if !overflow && size <= budget + 1 {
+            count = Int(size)
+        } else {
+            // A full grid can have 2^110 cells. Preserve the traversal limit
+            // of 100,000 steps. Starting a row is free for multi-column grids.
+            let rowStarts = width == 1 ? 0 : budget / (width - 1)
+            let limit = budget + 1 + rowStarts
+            count = Int(overflow ? limit : min(size, limit))
+        }
 
         return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
             var x = west
@@ -89,9 +100,10 @@ struct GeohashGrid {
                 buffer.initializeElement(at: index, to: transform(Cell(x: x, y: y)))
                 if x == east {
                     x = west
-                    y = (y &- 1) & yMask
+                    // A final step below row zero is never read.
+                    y &-= 1
                 } else {
-                    x = (x + 1) & xMask
+                    x += 1
                 }
             }
             initializedCount = count
@@ -112,6 +124,7 @@ struct GeohashGrid {
                 : (latitude << 1) | longitude
         }
 
+        @inline(__always)
         func string(length: Int) -> String {
             let suffix = packed(length: length)
             // Twelve characters consume exactly 30 bits per axis.

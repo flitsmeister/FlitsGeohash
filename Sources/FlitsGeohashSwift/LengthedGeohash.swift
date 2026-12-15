@@ -132,6 +132,7 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
         return .init(bits: rawValue >> (difference * 5))
     }
 
+    /// An invalid center or a negative or nonfinite delta returns an empty array.
     public static func hashesForRegion(
         centerCoordinate: CLLocationCoordinate2D,
         latitudeDelta: CLLocationDegrees,

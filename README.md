@@ -87,6 +87,7 @@ print(Geohash2(rawValue: 31)?.string as Any) // Optional("0z")
 ### Migrating from 1.x
 
 - `init(string:)` now returns an optional. It rejects the wrong length and characters outside the geohash alphabet. Uppercase ASCII letters are accepted and rendered in lowercase, so equivalent spellings now compare equal.
+- `Geohash.adjacent(hash:direction:)` and `Geohash.neighbors(hash:)` now return optionals. They validate the entire input, including the prefix. The corresponding methods on packed values still return nonoptional results.
 - A custom `GeohashLengthed` must declare a constant length in `1...12`. A 13th digit would require 65 bits. Use the string API for longer hashes.
 - The internal C target has been removed. Import `FlitsGeohash` for all operations.
 
@@ -112,24 +113,28 @@ On Linux and Android, the snippet above works unchanged. `FlitsGeohash` exposes 
 
 ### Adjacent cells and neighbors
 
-```swift
-let northText = Geohash.adjacent(hash: text, direction: .north)
-// "u4pruydqqvm"
+String lookups accept 1–22 ASCII geohash digits in either case. Empty input, invalid characters, embedded NULs and longer strings return `nil`. A move preserves the case of the untouched prefix.
 
-let neighbors = Geohash.neighbors(hash: text)
-print(neighbors.east)       // "u4pruydqqvn"
-print(neighbors.southWest)  // "u4pruydqquu"
-print(neighbors.allNeighbors)
+```swift
+if let northText = Geohash.adjacent(hash: text, direction: .north) {
+    print(northText) // "u4pruydqqvm"
+}
+
+if let neighbors = Geohash.neighbors(hash: text) {
+    print(neighbors.east)       // "u4pruydqqvn"
+    print(neighbors.southWest)  // "u4pruydqquu"
+    print(neighbors.allNeighbors)
+}
 ```
 
 Adjacent cells wrap at world boundaries.
 
 ```swift
 let eastEdge = Geohash.adjacent(hash: "zzzzzz", direction: .east)
-// "bpbpbp"
+// Optional("bpbpbp")
 
 let westEdge = Geohash.adjacent(hash: "000000", direction: .west)
-// "pbpbpb"
+// Optional("pbpbpb")
 ```
 
 ### Cover a region with geohashes
@@ -145,6 +150,8 @@ let hashes = Geohash.hashesForRegion(
 print(hashes.sorted())
 // ["u4n", "u4p", "u4q", "u4r", "u60", "u62"]
 ```
+
+Both APIs return an empty array for an invalid center or a negative or nonfinite delta. Zero deltas are allowed. Region bounds are clipped at ±90° latitude and ±180° longitude before encoding. If the region crosses the antimeridian, split it into two requests to include cells on both sides.
 
 The typed version returns the same cells in the same order, from west to east and north to south. Both APIs retain the traversal limit of 100,000 steps. Very large requests can return partial coverage.
 

@@ -41,25 +41,17 @@ public enum Geohash {
         GeohashGrid(length: length).cell(for: coordinate).string(length: Int(length))
     }
 
-    public static func adjacent(hash: String, direction: Direction) -> String {
+    /// Returns nil unless the entire input consists of 1...22 geohash digits.
+    public static func adjacent(hash: String, direction: Direction) -> String? {
         GeohashBase32.adjacent(hash, direction: direction)
     }
 
-    public static func neighbors(hash: String) -> Neighbors {
-        let north = adjacent(hash: hash, direction: .north)
-        let south = adjacent(hash: hash, direction: .south)
-        return Neighbors(
-            north: north,
-            south: south,
-            west: adjacent(hash: hash, direction: .west),
-            east: adjacent(hash: hash, direction: .east),
-            northWest: adjacent(hash: north, direction: .west),
-            northEast: adjacent(hash: north, direction: .east),
-            southWest: adjacent(hash: south, direction: .west),
-            southEast: adjacent(hash: south, direction: .east)
-        )
+    /// Returns nil unless the entire input consists of 1...22 geohash digits.
+    public static func neighbors(hash: String) -> Neighbors? {
+        GeohashBase32.neighbors(hash)
     }
 
+    /// An invalid center or a negative or nonfinite delta returns an empty array.
     public static func hashesForRegion(
         centerCoordinate: CLLocationCoordinate2D,
         latitudeDelta: CLLocationDegrees,

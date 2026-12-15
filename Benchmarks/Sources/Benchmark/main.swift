@@ -23,6 +23,13 @@ func measure<Result: Equatable>(_ name: String, _ body: () -> [Result]) -> [Resu
     return expected
 }
 
+// All strings come from valid coordinates. Unwrap the failable 2.x API and
+// keep the measured result arrays identical when building against 1.x.
+func requireValid<T>(_ value: T?) -> T {
+    guard let value else { preconditionFailure("Rejected an encoded geohash") }
+    return value
+}
+
 func fixtures(count: Int) -> [CLLocationCoordinate2D] {
     var state: UInt64 = 1234567
     func sample() -> Double {
@@ -42,10 +49,10 @@ func run() {
             coordinates.map { Geohash.hash($0, length: length) }
         }
         measure("String\(length) adjacent") {
-            strings.map { Geohash.adjacent(hash: $0, direction: .north) }
+            strings.map { requireValid(Geohash.adjacent(hash: $0, direction: .north)) }
         }
         measure("String\(length) neighbors") {
-            strings.map { Geohash.neighbors(hash: $0) }
+            strings.map { requireValid(Geohash.neighbors(hash: $0)) }
         }
     }
 
@@ -76,7 +83,7 @@ func run() {
     let stringLookups = measure("String5 neighborhood lookup") {
         queries.map { index in
             let hash = Geohash.hash(coordinates[index], length: 5)
-            return Geohash.neighbors(hash: hash).allNeighbors(and: hash).contains(targetStrings[index])
+            return requireValid(Geohash.neighbors(hash: hash)).allNeighbors(and: hash).contains(targetStrings[index])
         }
     }
     let lookups = measure("Geohash5 neighborhood lookup") {

@@ -1,4 +1,5 @@
 enum GeohashBase32 {
+    static let maximumLength = 22
     private static let alphabet = Array("0123456789bcdefghjkmnpqrstuvwxyz".utf8)
     private static let digits: [UInt8] = {
         var table = [UInt8](repeating: .max, count: 256)
@@ -29,10 +30,13 @@ enum GeohashBase32 {
         makeString(length: length) { bytes in
             let split = max(0, length - 12)
             write(bits, to: bytes, range: split..<length)
-            write(prefix, to: bytes, range: 0..<split)
+            if split > 0 {
+                write(prefix, to: bytes, range: 0..<split)
+            }
         }
     }
 
+    @inline(__always)
     private static func write(_ bits: UInt64, to bytes: UnsafeMutableBufferPointer<UInt8>, range: Range<Int>) {
         var value = bits
         for index in range.reversed() {
@@ -41,22 +45,83 @@ enum GeohashBase32 {
         }
     }
 
-    /// String inputs only need to touch the suffix affected by carry. Leave
-    /// the spelling of the untouched prefix alone, including uppercase letters.
-    static func adjacent(_ hash: String, direction: Geohash.Direction) -> String {
-        var hash = hash
-        return hash.withUTF8 { source in
-            makeString(length: source.count) { bytes in
-                _ = bytes.initialize(from: source)
-                for index in source.indices.reversed() {
-                    let digit = digits[Int(bytes[index])]
-                    precondition(digit != .max, "Invalid geohash character")
-                    let mask = direction.axisMask(length: index + 1) & 31
-                    let next = direction.move(UInt64(digit), mask: mask)
-                    bytes[index] = alphabet[Int(next)]
-                    if next & mask != (direction.increasing ? 0 : mask) { break }
+    // Validate and copy in one pass. The alphabet contains only 5-bit values,
+    // so the accumulated bits can equal 0xff only if a byte was invalid.
+    private static func withValidBytes<Result>(
+        _ hash: String, _ body: (UnsafeMutableBufferPointer<UInt8>) -> Result
+    ) -> Result? {
+        func validate(_ source: UnsafeBufferPointer<UInt8>) -> Result? {
+            guard (1...maximumLength).contains(source.count) else { return nil }
+            return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: maximumLength) { storage in
+                var combinedDigits: UInt8 = 0
+                for index in source.indices {
+                    let byte = source[index]
+                    combinedDigits |= digits[Int(byte)]
+                    storage[index] = byte
                 }
+                guard combinedDigits != .max else { return nil }
+                return body(UnsafeMutableBufferPointer(rebasing: storage[..<source.count]))
             }
+        }
+
+        if let result = hash.utf8.withContiguousStorageIfAvailable(validate) {
+            return result
+        }
+        // A bridged string may need to materialize contiguous UTF-8 first.
+        var copy = hash
+        return copy.withUTF8(validate)
+    }
+
+    static func adjacent(_ hash: String, direction: Geohash.Direction) -> String? {
+        withValidBytes(hash) { bytes in
+            move(bytes, count: bytes.count, direction: direction)
+            return String(decoding: bytes, as: UTF8.self)
+        }
+    }
+
+    static func neighbors(_ hash: String) -> Geohash.Neighbors? {
+        // Only the original input needs validation. Moving within the alphabet
+        // produces valid geohashes of exactly the same length.
+        withValidBytes(hash) { bytes in
+            let center = UnsafeBufferPointer(bytes)
+            var north = adjacent(center, direction: .north)
+            var south = adjacent(center, direction: .south)
+            let (northWest, northEast) = north.withUTF8(horizontalNeighbors)
+            let (southWest, southEast) = south.withUTF8(horizontalNeighbors)
+            return Geohash.Neighbors(
+                north: north,
+                south: south,
+                west: adjacent(center, direction: .west),
+                east: adjacent(center, direction: .east),
+                northWest: northWest,
+                northEast: northEast,
+                southWest: southWest,
+                southEast: southEast
+            )
+        }
+    }
+
+    private static func horizontalNeighbors(_ bytes: UnsafeBufferPointer<UInt8>) -> (String, String) {
+        (adjacent(bytes, direction: .west), adjacent(bytes, direction: .east))
+    }
+
+    // Only the suffix affected by carry changes. Keep the spelling of the
+    // untouched prefix, including uppercase letters.
+    private static func adjacent(_ source: UnsafeBufferPointer<UInt8>, direction: Geohash.Direction) -> String {
+        makeString(length: source.count) { bytes in
+            _ = bytes.initialize(from: source)
+            move(bytes, count: source.count, direction: direction)
+        }
+    }
+
+    @inline(__always)
+    private static func move(_ bytes: UnsafeMutableBufferPointer<UInt8>, count: Int, direction: Geohash.Direction) {
+        for index in (0..<count).reversed() {
+            let digit = digits[Int(bytes[index])]
+            let mask = direction.axisMask(length: index + 1) & 31
+            let next = direction.move(UInt64(digit), mask: mask)
+            bytes[index] = alphabet[Int(next)]
+            if next & mask != (direction.increasing ? 0 : mask) { break }
         }
     }
 
