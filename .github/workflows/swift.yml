@@ -17,7 +17,8 @@ jobs:
       matrix:
         include:
           - name: Ubuntu
-            os: ubuntu-latest
+            # setup-swift@v2 rejects Ubuntu 26.04 before installing Swift 6.0.
+            os: ubuntu-24.04
             swift-version: "6.0"
           - name: macOS
             os: macos-latest
