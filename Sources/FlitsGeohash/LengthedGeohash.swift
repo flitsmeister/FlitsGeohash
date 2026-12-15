@@ -46,6 +46,23 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     }
 
     @inlinable
+    public func hash(into hasher: inout Hasher) {
+        // Through 11 digits all significant bits fit in less than one
+        // eight-byte Hasher block. The length is fixed by the key type.
+        let bitCount = Self.length * 5
+        if bitCount <= 32 {
+            hasher.combine(UInt32(truncatingIfNeeded: rawValue))
+        } else if bitCount <= 56 {
+            let byteCount = (bitCount + 7) / 8
+            withUnsafeBytes(of: rawValue.littleEndian) { bytes in
+                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: bytes.prefix(byteCount)))
+            }
+        } else {
+            hasher.combine(rawValue)
+        }
+    }
+
+    @inlinable
     public func neighbors() -> Neighbors {
         let north = adjacent(direction: .north)
         let south = adjacent(direction: .south)

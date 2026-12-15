@@ -51,6 +51,48 @@ final class EncodingTests: XCTestCase {
         XCTAssertEqual(upper.neighbors(), lower.neighbors())
     }
 
+    func testCollectionKeysIncludeTheHighestBitOfEachPrecision() throws {
+        func check<L>(_ type: LengthedGeohash<L>.Type, line: UInt = #line) throws {
+            let bitCount = Int(L.length) * 5
+            let low = try XCTUnwrap(type.init(rawValue: 1))
+            let high = try XCTUnwrap(type.init(rawValue: (1 << (bitCount - 1)) | 1))
+            let parsed = try XCTUnwrap(type.init(string: high.string.uppercased()))
+            let values = [low: 1, high: 2]
+            XCTAssertEqual(values[parsed], 2, line: line)
+            XCTAssertEqual(Set([low, high, parsed]).count, 2, line: line)
+
+            // Compare two hashers with the same seed. Construct the expected
+            // input independently, including any partially occupied byte.
+            var expected = Hasher()
+            var actual = expected
+            if bitCount <= 32 {
+                expected.combine(UInt32(high.rawValue))
+            } else if bitCount == 60 {
+                expected.combine(high.rawValue)
+            } else {
+                let bytes = stride(from: 0, to: bitCount, by: 8).map {
+                    UInt8(truncatingIfNeeded: high.rawValue >> $0)
+                }
+                bytes.withUnsafeBytes { expected.combine(bytes: $0) }
+            }
+            high.hash(into: &actual)
+            XCTAssertEqual(actual.finalize(), expected.finalize(), line: line)
+        }
+
+        try check(Geohash1.self)
+        try check(Geohash2.self)
+        try check(Geohash3.self)
+        try check(Geohash4.self)
+        try check(Geohash5.self)
+        try check(Geohash6.self)
+        try check(Geohash7.self)
+        try check(Geohash8.self)
+        try check(Geohash9.self)
+        try check(Geohash10.self)
+        try check(Geohash11.self)
+        try check(Geohash12.self)
+    }
+
     func testEveryBase32DigitInBothCases() {
         for (index, digit) in "0123456789bcdefghjkmnpqrstuvwxyz".enumerated() {
             let text = String(digit)
