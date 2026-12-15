@@ -20,7 +20,7 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     }
 
     // Keep creation of each cell in the region loop free of generic dispatch.
-    @inlinable @inline(__always)
+    @usableFromInline @inline(__always)
     internal init(bits: UInt64) {
         rawValue = bits
     }
@@ -29,14 +29,14 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     @inlinable
     public init?(rawValue: UInt64) {
         guard rawValue < 1 << (5 * Self.length) else { return nil }
-        self.rawValue = rawValue
+        self.init(bits: rawValue)
     }
 
     /// Accepts ASCII geohash digits in either case. The output is lowercase.
     @inlinable
     public init?(string: String) {
         guard let bits = GeohashBase32.parse(string, length: Self.length) else { return nil }
-        rawValue = bits
+        self.init(bits: bits)
     }
 
     /// Formats the full lowercase geohash, including leading zero digits.
@@ -112,7 +112,6 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
         public let southWest: LengthedGeohash
         public let southEast: LengthedGeohash
 
-        @inlinable
         public init(
             north: LengthedGeohash,
             south: LengthedGeohash,

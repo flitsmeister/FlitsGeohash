@@ -58,7 +58,7 @@ struct GeohashGrid {
     @usableFromInline let longitudeBits: Int
     @usableFromInline let latitudeBits: Int
 
-    @inlinable
+    @usableFromInline
     init(length: Int) {
         longitudeBits = (length * 5 + 1) / 2
         latitudeBits = length * 5 / 2

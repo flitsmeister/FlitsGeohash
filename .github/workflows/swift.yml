@@ -40,3 +40,6 @@ jobs:
       run: swift build -v
     - name: Run tests
       run: swift test -v
+    - name: Build with library evolution
+      if: runner.os == 'macOS'
+      run: swift build -c release -Xswiftc -enable-library-evolution
