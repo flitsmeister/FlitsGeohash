@@ -113,6 +113,62 @@ final class PackedGeohashTests: XCTestCase {
             centerCoordinate: origin, latitudeDelta: 180, longitudeDelta: 360, length: 22
         ).count, 100_001)
     }
+
+    func testRegionCornersClampAtWorldEdges() {
+        // At length 1 each cell is 45° wide and 45° high. Regions clip at
+        // the edge of the grid even though individual neighbor steps wrap.
+        let cases: [(Double, Double, [String])] = [
+            (70, 160, ["y", "z", "w", "x"]),
+            (-70, -160, ["2", "3", "0", "1"])
+        ]
+        for (latitude, longitude, expected) in cases {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            let strings = Geohash.hashesForRegion(
+                centerCoordinate: center, latitudeDelta: 100, longitudeDelta: 100, length: 1
+            )
+            let packed = Geohash1.hashesForRegion(
+                centerCoordinate: center, latitudeDelta: 100, longitudeDelta: 100
+            )
+            XCTAssertEqual(strings, expected)
+            XCTAssertEqual(packed.map(\.string), expected)
+        }
+    }
+
+    func testEachBase32DigitInBothCases() {
+        for (index, digit) in "0123456789bcdefghjkmnpqrstuvwxyz".enumerated() {
+            let text = String(digit)
+            XCTAssertEqual(Geohash1(string: text)?.rawValue, UInt64(index))
+            XCTAssertEqual(Geohash1(string: text.uppercased())?.rawValue, UInt64(index))
+            XCTAssertEqual(Geohash1(rawValue: UInt64(index))?.string, text)
+        }
+    }
+
+    func testEveryPackedAliasRoundTripsAtItsDeclaredPrecision() {
+        let point = CLLocationCoordinate2D(latitude: -78, longitude: -154.24)
+        let expected = "0d4k60tc5d0h"
+
+        func check<L>(_ type: LengthedGeohash<L>.Type, length: Int, line: UInt = #line) {
+            let text = String(expected.prefix(length))
+            let hash = type.init(point)
+            XCTAssertEqual(hash.string, text, line: line)
+            XCTAssertEqual(type.init(string: text), hash, line: line)
+            XCTAssertEqual(type.init(rawValue: hash.rawValue), hash, line: line)
+            XCTAssertNil(type.init(rawValue: 1 << (5 * length)), line: line)
+        }
+
+        check(Geohash1.self, length: 1)
+        check(Geohash2.self, length: 2)
+        check(Geohash3.self, length: 3)
+        check(Geohash4.self, length: 4)
+        check(Geohash5.self, length: 5)
+        check(Geohash6.self, length: 6)
+        check(Geohash7.self, length: 7)
+        check(Geohash8.self, length: 8)
+        check(Geohash9.self, length: 9)
+        check(Geohash10.self, length: 10)
+        check(Geohash11.self, length: 11)
+        check(Geohash12.self, length: 12)
+    }
 }
 
 // Independent bit-by-bit encoder with the original strict midpoint comparison.
