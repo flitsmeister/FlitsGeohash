@@ -1,69 +1,12 @@
-//
-//  LengthedGeohash.swift
-//  
-//
-//  Created by Maarten Zonneveld on 21/05/2024.
-//
-
-#if canImport(CoreLocation)
-import CoreLocation
-#endif
-
-/// The number of base32 characters in a packed geohash. Must be in 1...12.
-public protocol GeohashLengthed {
-    static var length: UInt32 { get }
+/// A cardinal direction shared by all geohash lengths.
+public enum GeohashDirection: UInt32, Sendable {
+    case north = 0
+    case east = 1
+    case west = 2
+    case south = 3
 }
 
-public enum GeohashLength12: GeohashLengthed {
-    public static let length: UInt32 = 12
-}
-public enum GeohashLength11: GeohashLengthed {
-    public static let length: UInt32 = 11
-}
-public enum GeohashLength10: GeohashLengthed {
-    public static let length: UInt32 = 10
-}
-public enum GeohashLength9: GeohashLengthed {
-    public static let length: UInt32 = 9
-}
-public enum GeohashLength8: GeohashLengthed {
-    public static let length: UInt32 = 8
-}
-public enum GeohashLength7: GeohashLengthed {
-    public static let length: UInt32 = 7
-}
-public enum GeohashLength6: GeohashLengthed {
-    public static let length: UInt32 = 6
-}
-public enum GeohashLength5: GeohashLengthed {
-    public static let length: UInt32 = 5
-}
-public enum GeohashLength4: GeohashLengthed {
-    public static let length: UInt32 = 4
-}
-public enum GeohashLength3: GeohashLengthed {
-    public static let length: UInt32 = 3
-}
-public enum GeohashLength2: GeohashLengthed {
-    public static let length: UInt32 = 2
-}
-public enum GeohashLength1: GeohashLengthed {
-    public static let length: UInt32 = 1
-}
-
-public typealias Geohash12 = LengthedGeohash<GeohashLength12>
-public typealias Geohash11 = LengthedGeohash<GeohashLength11>
-public typealias Geohash10 = LengthedGeohash<GeohashLength10>
-public typealias Geohash9 = LengthedGeohash<GeohashLength9>
-public typealias Geohash8 = LengthedGeohash<GeohashLength8>
-public typealias Geohash7 = LengthedGeohash<GeohashLength7>
-public typealias Geohash6 = LengthedGeohash<GeohashLength6>
-public typealias Geohash5 = LengthedGeohash<GeohashLength5>
-public typealias Geohash4 = LengthedGeohash<GeohashLength4>
-public typealias Geohash3 = LengthedGeohash<GeohashLength3>
-public typealias Geohash2 = LengthedGeohash<GeohashLength2>
-public typealias Geohash1 = LengthedGeohash<GeohashLength1>
-
+/// A fixed-precision cell stored in a single UInt64.
 public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashable, Sendable {
     /// Right-aligned base32 digits, five bits each, most significant digit first.
     /// The length is carried by the type, including any leading zero digits.
@@ -76,11 +19,13 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
         return Int(length)
     }
 
-    @inlinable
+    // Keep creation of each cell in the region loop free of generic dispatch.
+    @inlinable @inline(__always)
     internal init(bits: UInt64) {
         rawValue = bits
     }
 
+    /// Returns nil if the value needs more bits than the selected precision.
     @inlinable
     public init?(rawValue: UInt64) {
         guard rawValue < 1 << (5 * Self.length) else { return nil }
@@ -93,13 +38,9 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
         rawValue = bits
     }
 
+    /// Formats the full lowercase geohash, including leading zero digits.
     public var string: String {
         GeohashBase32.string(rawValue, length: Self.length)
-    }
-
-    public init(_ coordinate: CLLocationCoordinate2D) {
-        let cell = GeohashGrid(length: Length.length).cell(for: coordinate)
-        rawValue = cell.packed(length: Self.length)
     }
 
     @inlinable
@@ -118,36 +59,29 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
         )
     }
 
+    /// Moves one cell and wraps at the world edges.
     @inlinable
-    public func adjacent(direction: Geohash.Direction) -> LengthedGeohash {
+    public func adjacent(direction: GeohashDirection) -> Self {
         let length = Self.length
-        let mask = direction.axisMask(length: length) & ((1 << (5 * length)) - 1)
-        return Self(bits: direction.move(rawValue, mask: mask))
+        // Odd-length hashes end with longitude, even lengths with latitude.
+        let longitude: UInt64 = length.isMultiple(of: 2) ? 0xaaaa_aaaa_aaaa_aaaa : 0x5555_5555_5555_5555
+        let horizontal = direction == .east || direction == .west
+        let mask = (horizontal ? longitude : ~longitude) & ((1 << (5 * length)) - 1)
+
+        // Fill the other axis with ones for carry or zeros for borrow.
+        // Masking after the step wraps only the selected axis.
+        let increasing = direction == .east || direction == .north
+        let moved = increasing ? (rawValue | ~mask) &+ 1 : (rawValue & mask) &- 1
+        return Self(bits: (rawValue & ~mask) | (moved & mask))
     }
 
+    /// Returns the prefix at the requested precision, or nil if it is longer.
     @inlinable
     public func toLowerLength<L: GeohashLengthed>() -> LengthedGeohash<L>? {
         let difference = Self.length - LengthedGeohash<L>.length
         guard difference >= 0 else { return nil }
         return .init(bits: rawValue >> (difference * 5))
     }
-
-    /// An invalid center or a negative or nonfinite delta returns an empty array.
-    public static func hashesForRegion(
-        centerCoordinate: CLLocationCoordinate2D,
-        latitudeDelta: CLLocationDegrees,
-        longitudeDelta: CLLocationDegrees
-    ) -> [LengthedGeohash] {
-        let length = Self.length
-        return GeohashGrid(length: Length.length).region(
-            center: centerCoordinate,
-            latitudeDelta: latitudeDelta,
-            longitudeDelta: longitudeDelta
-        ) { Self(bits: $0.packed(length: length)) }
-    }
-}
-
-extension LengthedGeohash {
 
     public struct Neighbors: Hashable, Sendable {
         public let north: LengthedGeohash

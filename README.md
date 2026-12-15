@@ -1,33 +1,13 @@
 # FlitsGeohash
 
-
 [![Swift](https://github.com/flitsmeister/FlitsGeohash/actions/workflows/swift.yml/badge.svg)](https://github.com/flitsmeister/FlitsGeohash/actions/workflows/swift.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-`FlitsGeohash` is a pure Swift package for working with geohashes on Apple platforms, Linux, and Android. Fixed-length hashes store one `UInt64`. You can encode coordinates, find neighbors, reduce precision and cover a region without creating strings.
-
-## Features
-
-- Encode `CLLocationCoordinate2D` values into geohash strings
-- Get adjacent geohashes in the four cardinal directions, including boundary wraparound
-- Fetch all 8 neighboring geohashes, including boundary wraparound
-- Generate the geohashes that cover a map region
-- Work with packed hashes at lengths `1...12` and strings at lengths `1...22`
-- Use the same coordinate API on Linux and Android without depending on `CoreLocation`
-- No Foundation dependency on Linux or Android
-
-## Requirements
-
-- Swift 6.0+
-- Apple platforms where `CoreLocation` is available
-- Linux
-- Android with a matching Swift Android SDK and NDK (cross-compiled with Swift 6.4.1 and NDK r30)
-
-When `CoreLocation` is unavailable, `FlitsGeohash` provides compatible `CLLocationCoordinate2D`, `CLLocationDegrees`, and `CLLocationCoordinate2DIsValid` definitions so the public API stays the same across platforms.
+FlitsGeohash is a pure Swift library for Apple platforms, Linux and Android. A geohash occupies one `UInt64`. Its type specifies the precision, from `Geohash1` through `Geohash12`. Encoding, neighbor lookups, prefix extraction and region coverage operate on integers.
 
 ## Installation
 
-The examples below target the 2.x API. Add the package to your `Package.swift` dependencies.
+The 2.x API requires Swift 6.0 or later. Add the package and product to your SwiftPM manifest.
 
 ```swift
 dependencies: [
@@ -35,22 +15,18 @@ dependencies: [
 ]
 ```
 
-Then add the product to your target.
-
 ```swift
-targets: [
-    .target(
-        name: "YourTarget",
-        dependencies: [
-            .product(name: "FlitsGeohash", package: "FlitsGeohash")
-        ]
-    )
-]
+.target(
+    name: "YourTarget",
+    dependencies: [
+        .product(name: "FlitsGeohash", package: "FlitsGeohash")
+    ]
+)
 ```
 
 ## Usage
 
-### Work with packed geohashes
+### Encode a coordinate
 
 ```swift
 #if canImport(CoreLocation)
@@ -63,133 +39,98 @@ let coordinate = CLLocationCoordinate2D(
     longitude: 10.40743969380855
 )
 
-let hash = Geohash11(coordinate)
-let north = hash.adjacent(direction: .north)
-let nearby = hash.neighbors().allNeighbors(and: hash)
-let prefix: Geohash5? = hash.toLowerLength()
-
-print(hash.string)    // "u4pruydqqvj"
-print(north.string)   // "u4pruydqqvm"
-print(nearby.count)   // 9
-print(prefix?.string as Any) // Optional("u4pru")
+let cell = Geohash11(coordinate)
+let area = Geohash5(coordinate)
+print(cell.string) // u4pruydqqvj
+print(area.string) // u4pru
 ```
 
-For repeated operations, keep values as `Geohash1` through `Geohash12` and read `.string` when you need text. Each read formats the digits again.
+The coordinate must be valid. A point on a cell boundary belongs to the cell with the lower coordinate. On Linux and Android the package provides compatible coordinate types and a validity check without depending on Foundation.
 
-The `rawValue` stores five bits per base32 digit, right-aligned with the first digit most significant. The type supplies the length. Store the length separately if a column or message can contain different precisions.
+### Find adjacent cells and neighbors
 
 ```swift
-let key: UInt64 = hash.rawValue
-let restored = Geohash11(rawValue: key)  // nil if any bits above the low 55 are set
-print(Geohash2(rawValue: 31)?.string as Any) // Optional("0z")
+let north = cell.adjacent(direction: .north)
+let neighbors = cell.neighbors()
+let nearby = neighbors.allNeighbors(and: cell)
+
+print(north.string)               // u4pruydqqvm
+print(neighbors.southWest.string) // u4pruydqquu
+print(neighbors.allNeighbors.count) // 8
+print(nearby.count)                 // 9
 ```
 
-### Migrating from 1.x
+Adjacent cells wrap at the world edges. The four cardinal directions are defined by `GeohashDirection`. Neighbors also include the four diagonals.
 
-- `init(string:)` now returns an optional. It rejects the wrong length and characters outside the geohash alphabet. Uppercase ASCII letters are accepted and rendered in lowercase, so equivalent spellings now compare equal.
-- `Geohash.adjacent(hash:direction:)` and `Geohash.neighbors(hash:)` now return optionals. They validate the entire input, including the prefix. The corresponding methods on packed values still return nonoptional results.
-- A custom `GeohashLengthed` must declare a constant length in `1...12`. A 13th digit would require 65 bits. Use the string API for longer hashes.
-- The internal C target has been removed. Import `FlitsGeohash` for all operations.
+### Reduce precision
 
 ```swift
-if let parsed = Geohash5(string: "U4PRU") {
-    print(parsed.string) // "u4pru"
-}
+let prefix: Geohash5? = cell.toLowerLength()
+print(prefix == area) // true
 ```
 
-### Encode a coordinate as text
+The destination type selects the precision. An equal length preserves the value. A longer length returns `nil`.
+
+### Cover a region
 
 ```swift
-let text = Geohash.hash(coordinate, length: 11)
-// "u4pruydqqvj"
-
-let shortHash = coordinate.geohash(length: 5)
-// "u4pru"
-```
-
-The string-based API accepts geohash lengths from `1...22`.
-
-On Linux and Android, the snippet above works unchanged. `FlitsGeohash` exposes a compatible coordinate type when `CoreLocation` is not available.
-
-### Adjacent cells and neighbors
-
-String lookups accept 1–22 ASCII geohash digits in either case. Empty input, invalid characters, embedded NULs and longer strings return `nil`. A move preserves the case of the untouched prefix.
-
-```swift
-if let northText = Geohash.adjacent(hash: text, direction: .north) {
-    print(northText) // "u4pruydqqvm"
-}
-
-if let neighbors = Geohash.neighbors(hash: text) {
-    print(neighbors.east)       // "u4pruydqqvn"
-    print(neighbors.southWest)  // "u4pruydqquu"
-    print(neighbors.allNeighbors)
-}
-```
-
-Adjacent cells wrap at world boundaries.
-
-```swift
-let eastEdge = Geohash.adjacent(hash: "zzzzzz", direction: .east)
-// Optional("bpbpbp")
-
-let westEdge = Geohash.adjacent(hash: "000000", direction: .west)
-// Optional("pbpbpb")
-```
-
-### Cover a region with geohashes
-
-```swift
-let hashes = Geohash.hashesForRegion(
-    centerCoordinate: .init(latitude: 57.64911063015461, longitude: 10.40743969380855),
-    latitudeDelta: 2,
-    longitudeDelta: 2,
-    length: 3
-)
-
-print(hashes.sorted())
-// ["u4n", "u4p", "u4q", "u4r", "u60", "u62"]
-```
-
-Both APIs return an empty array for an invalid center or a negative or nonfinite delta. Zero deltas are allowed. Region bounds are clipped at ±90° latitude and ±180° longitude before encoding. If the region crosses the antimeridian, split it into two requests to include cells on both sides.
-
-The typed version returns the same cells in the same order, from west to east and north to south. Both APIs retain the traversal limit of 100,000 steps. Very large requests can return partial coverage.
-
-```swift
-let regionHashes = Geohash3.hashesForRegion(
-    centerCoordinate: .init(latitude: 57.64911063015461, longitude: 10.40743969380855),
+let region = Geohash3.hashesForRegion(
+    centerCoordinate: coordinate,
     latitudeDelta: 2,
     longitudeDelta: 2
 )
+print(region.map(\.string).sorted())
+// ["u4n", "u4p", "u4q", "u4r", "u60", "u62"]
 ```
+
+Cells are returned west to east, starting in the northernmost row. Deltas are in degrees. An invalid center or a negative or nonfinite delta returns an empty array. A zero delta can describe a line or a single point.
+
+Bounds clip at ±90° latitude and ±180° longitude. Split a region at the antimeridian if you need cells on both sides. Large regions can return partial coverage after 100,000 steps. Each eastward move counts as one step. For a single column, each southward move counts instead.
+
+### Serialize a geohash
+
+```swift
+if let parsed = Geohash5(string: "U4PRU") {
+    print(parsed.string) // u4pru
+    let key: UInt64 = parsed.rawValue
+    let restored = Geohash5(rawValue: key)
+    print(restored == parsed) // true
+}
+```
+
+`init?(string:)` requires exactly the number of ASCII geohash digits specified by the type. It accepts both letter cases and rejects invalid characters, including embedded NULs. The alphabet is `0123456789bcdefghjkmnpqrstuvwxyz`. Each read of `.string` produces lowercase text, preserving leading zeros.
+
+`rawValue` stores five bits per digit, right-aligned with the first digit most significant. `init?(rawValue:)` rejects bits outside the selected precision. Store the length separately when mixing precisions. For example, `"z"` and `"0z"` both have raw value 31.
+
+## Migrating from 1.x
+
+- Choose a type at the call site. Replace runtime-length encoding and the coordinate extension with a constructor such as `Geohash5(coordinate)`.
+- Parse external text once with `init?(string:)` and handle invalid input. Use `adjacent(direction:)` and `neighbors()` on the parsed value. Both return nonoptional results.
+- Call `hashesForRegion` on the chosen type. Keep values typed in sets and dictionaries, and use `.string` when writing text.
+- The legacy `Geohash` namespace is gone. Explicit direction declarations now use `GeohashDirection`. Inferred cases like `.north` are unchanged.
+- The supported range is 1–12 digits. Lengths 13–22 no longer fit the representation. A custom `GeohashLengthed` must specify a constant length in `1...12`.
 
 ## Tests and benchmarks
 
-```bash
+```sh
 swift test
+swift test -c release
 swift run -c release --package-path Benchmarks Benchmark
 ```
 
-CI runs the tests on macOS and Ubuntu. See [the benchmark guide](Benchmarks/README.md) for a comparison with 1.4.3 and instructions to reproduce it.
+CI runs on macOS and Ubuntu. See [the benchmark guide](Benchmarks/README.md) for measurements and reproduction steps.
 
 ## Android builds
 
-Use the same Swift compiler version as your consuming app, together with its
-matching Swift Android SDK. Detour pins that version in `.swift-version`; this
-package keeps its Swift 6.0 minimum and does not introduce a separate version pin.
+Use a Swift toolchain and Android SDK with matching versions. These commands cross-compile the library with Swift 6.4.1 and NDK r30.
 
-The commands below use Swift 6.4.1, its Android SDK and NDK r30.
-
-```bash
+```sh
 export ANDROID_NDK_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}/ndk/android-ndk-r30"
 swift build -c release --swift-sdk swift-6.4.1-RELEASE_android --triple aarch64-unknown-linux-android29
 swift build -c release --swift-sdk swift-6.4.1-RELEASE_android --triple x86_64-unknown-linux-android29
 ```
 
-Here, `swift` must resolve to the matching open-source toolchain. These commands
-cross-compile the Swift library without an emulator. Running
-Android tests requires an Android device or emulator. Kotlin callers use the
-consuming library's JNI bridge.
+Running Android tests requires a device or emulator. Kotlin callers use the consuming library's JNI bridge.
 
 ## Contributing
 
