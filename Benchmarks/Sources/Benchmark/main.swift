@@ -6,18 +6,16 @@ import CoreLocation
 
 // Each batch writes a result array. Compare it to the warm-up result after
 // stopping the clock so the optimizer cannot discard the work.
-@discardableResult
 func measure<Result: Equatable>(_ name: String, _ body: () -> [Result]) -> [Result] {
     let expected = body()
-    var samples = [UInt64]()
-    for _ in 0..<11 {
+    let samples = (0..<11).map { _ in
         let start = DispatchTime.now().uptimeNanoseconds
         let result = body()
         let elapsed = DispatchTime.now().uptimeNanoseconds - start
         precondition(result == expected)
-        samples.append(elapsed)
-    }
-    let median = samples.sorted()[samples.count / 2]
+        return elapsed
+    }.sorted()
+    let median = samples[samples.count / 2]
     let ns = Double(median) / Double(expected.count)
     print("\(name),\(expected.count),\((ns * 100).rounded() / 100)")
     return expected
@@ -37,8 +35,8 @@ func fixtures(count: Int) -> [CLLocationCoordinate2D] {
 func run() {
     let coordinates = fixtures(count: 50_000)
     print("operation,count,median_ns_per_call")
-    let hashes = measure("Geohash5 encode") { coordinates.map { Geohash5($0) } }
-    let precise = measure("Geohash11 encode") { coordinates.map { Geohash11($0) } }
+    let hashes = measure("Geohash5 encode") { coordinates.map(Geohash5.init) }
+    let precise = measure("Geohash11 encode") { coordinates.map(Geohash11.init) }
     let prefixes = measure("Geohash11 to Geohash5") { precise.map { $0.toLowerLength() as Geohash5? } }
     precondition(prefixes == hashes.map(Optional.some))
 
@@ -47,7 +45,7 @@ func run() {
     precondition(neighbors.map(\.north) == north)
 
     // Measure both prebuilt keys and an end-to-end neighborhood query.
-    let keys = Set(hashes.enumerated().compactMap { $0.offset.isMultiple(of: 2) ? $0.element : nil })
+    let keys = Set(stride(from: 0, to: hashes.count, by: 2).map { hashes[$0] })
     let hits = measure("Geohash5 set contains") { hashes.map(keys.contains) }
     precondition(hits.contains(true) && hits.contains(false))
 

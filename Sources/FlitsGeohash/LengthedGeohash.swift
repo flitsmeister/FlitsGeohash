@@ -19,7 +19,11 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
         return Int(length)
     }
 
-    // Keep creation of each cell in the region loop free of generic dispatch.
+    @inlinable
+    internal static var bitCount: Int { length * 5 }
+
+    // Initialize storage inside the module for library evolution. Force inlining
+    // to avoid generic dispatch for every cell in the region loop.
     @usableFromInline @inline(__always)
     internal init(bits: UInt64) {
         rawValue = bits
@@ -28,7 +32,7 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     /// Returns nil if the value needs more bits than the selected precision.
     @inlinable
     public init?(rawValue: UInt64) {
-        guard rawValue < 1 << (5 * Self.length) else { return nil }
+        guard rawValue < (1 << Self.bitCount) else { return nil }
         self.init(bits: rawValue)
     }
 
@@ -49,7 +53,7 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     public func hash(into hasher: inout Hasher) {
         // Through 11 digits all significant bits fit in less than one
         // eight-byte Hasher block. The length is fixed by the key type.
-        let bitCount = Self.length * 5
+        let bitCount = Self.bitCount
         if bitCount <= 32 {
             hasher.combine(UInt32(truncatingIfNeeded: rawValue))
         } else if bitCount <= 56 {
@@ -81,11 +85,10 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     /// Moves one cell and wraps at the world edges.
     @inlinable
     public func adjacent(direction: GeohashDirection) -> Self {
-        let length = Self.length
-        // Odd-length hashes end with longitude, even lengths with latitude.
-        let longitude: UInt64 = length.isMultiple(of: 2) ? 0xaaaa_aaaa_aaaa_aaaa : 0x5555_5555_5555_5555
+        // The highest bit is always longitude. Keep the leading bits of the axis pattern.
         let horizontal = direction == .east || direction == .west
-        let mask = (horizontal ? longitude : ~longitude) & ((1 << (5 * length)) - 1)
+        let pattern: UInt64 = horizontal ? 0xaaaa_aaaa_aaaa_aaaa : 0x5555_5555_5555_5555
+        let mask = pattern >> (UInt64.bitWidth - Self.bitCount)
 
         // Fill the other axis with ones for carry or zeros for borrow.
         // Masking after the step wraps only the selected axis.
@@ -97,9 +100,9 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
     /// Returns the prefix at the requested precision, or nil if it is longer.
     @inlinable
     public func toLowerLength<L: GeohashLengthed>() -> LengthedGeohash<L>? {
-        let difference = Self.length - LengthedGeohash<L>.length
+        let difference = Self.bitCount - LengthedGeohash<L>.bitCount
         guard difference >= 0 else { return nil }
-        return .init(bits: rawValue >> (difference * 5))
+        return .init(bits: rawValue >> difference)
     }
 
     public struct Neighbors: Hashable, Sendable {
@@ -139,7 +142,9 @@ public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashab
 
         @inlinable
         public func allNeighbors(and center: LengthedGeohash) -> Set<LengthedGeohash> {
-            [north, south, west, east, northWest, northEast, southWest, southEast, center]
+            var result = allNeighbors
+            result.insert(center)
+            return result
         }
     }
 }

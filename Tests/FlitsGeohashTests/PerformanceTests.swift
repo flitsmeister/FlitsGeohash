@@ -15,7 +15,7 @@ final class PerformanceTests: XCTestCase {
         let offset = Double(index) / 50_000
         return CLLocationCoordinate2D(latitude: 51 + offset, longitude: 5 + offset)
     }
-    private static let hashes = coordinates.map { Geohash5($0) }
+    private static let hashes = coordinates.map(Geohash5.init)
 
     func testBenchmarkFixturesAreStable() {
         XCTAssertEqual(Self.hashes.count, 50_000)
@@ -24,7 +24,7 @@ final class PerformanceTests: XCTestCase {
     }
 
     func testHashPerformance() {
-        measureResults { Self.coordinates.map { Geohash5($0) } }
+        measureResults { Self.coordinates.map(Geohash5.init) }
     }
 
     func testAdjacentPerformance() {
@@ -47,14 +47,11 @@ final class PerformanceTests: XCTestCase {
     private func measureResults<T: Equatable>(_ run: @escaping () -> [T]) {
         let expected = run()
         var results = [T]()
+        let record = { results = run() }
         #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS)
-        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()]) {
-            results = run()
-        }
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()], block: record)
         #else
-        measure {
-            results = run()
-        }
+        measure(block: record)
         #endif
         XCTAssertEqual(results, expected)
     }

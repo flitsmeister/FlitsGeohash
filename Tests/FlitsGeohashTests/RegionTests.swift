@@ -13,7 +13,7 @@ final class RegionTests: XCTestCase {
             latitudeDelta: 2,
             longitudeDelta: 2
         )
-        XCTAssertEqual(hashes.map(\.string).sorted(), ["u4n", "u4p", "u4q", "u4r", "u60", "u62"])
+        XCTAssertEqual(hashes.map(\.string), ["u4q", "u4r", "u62", "u4n", "u4p", "u60"])
     }
 
     func testTraversalStartsInTheNorthwestAndMovesEast() {

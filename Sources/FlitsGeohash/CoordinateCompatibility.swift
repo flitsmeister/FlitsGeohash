@@ -5,9 +5,7 @@
 //  Created by Maarten Zonneveld on 09/03/2026.
 //
 
-#if canImport(CoreLocation)
-import CoreLocation
-#else
+#if !canImport(CoreLocation)
 public typealias CLLocationDegrees = Double
 
 public struct CLLocationCoordinate2D: Sendable {

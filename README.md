@@ -79,8 +79,8 @@ let region = Geohash3.hashesForRegion(
     latitudeDelta: 2,
     longitudeDelta: 2
 )
-print(region.map(\.string).sorted())
-// ["u4n", "u4p", "u4q", "u4r", "u60", "u62"]
+print(region.map(\.string))
+// ["u4q", "u4r", "u62", "u4n", "u4p", "u60"]
 ```
 
 Cells are returned west to east, starting in the northernmost row. Deltas are in degrees. An invalid center or a negative or nonfinite delta returns an empty array. A zero delta can describe a line or a single point.

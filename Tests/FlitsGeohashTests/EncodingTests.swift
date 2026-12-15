@@ -4,6 +4,8 @@ import FlitsGeohash
 import CoreLocation
 #endif
 
+private let base32 = "0123456789bcdefghjkmnpqrstuvwxyz"
+
 final class EncodingTests: XCTestCase {
     func testCoordinateValidity() {
         XCTAssertTrue(CLLocationCoordinate2DIsValid(.init(latitude: 52, longitude: 5)))
@@ -94,7 +96,7 @@ final class EncodingTests: XCTestCase {
     }
 
     func testEveryBase32DigitInBothCases() {
-        for (index, digit) in "0123456789bcdefghjkmnpqrstuvwxyz".enumerated() {
+        for (index, digit) in base32.enumerated() {
             let text = String(digit)
             XCTAssertEqual(Geohash1(string: text)?.rawValue, UInt64(index))
             XCTAssertEqual(Geohash1(string: text.uppercased())?.rawValue, UInt64(index))
@@ -110,7 +112,7 @@ final class EncodingTests: XCTestCase {
     }
 
     func testEveryASCIIByteAtEveryPosition() {
-        let allowed = Set("0123456789bcdefghjkmnpqrstuvwxyzBCDEFGHJKMNPQRSTUVWXYZ".utf8)
+        let allowed = Set((base32 + base32.uppercased()).utf8)
         for index in 0..<12 {
             var bytes = [UInt8](repeating: UInt8(ascii: "s"), count: 12)
             for byte in UInt8(0)...127 {
@@ -163,7 +165,7 @@ final class EncodingTests: XCTestCase {
 
 // Independent bit-by-bit encoder with the original strict midpoint comparison.
 private func referenceHash(_ point: CLLocationCoordinate2D) -> String {
-    let alphabet = Array("0123456789bcdefghjkmnpqrstuvwxyz")
+    let alphabet = Array(base32)
     var lower = [-180.0, -90.0]
     var upper = [180.0, 90.0]
     let value = [point.longitude, point.latitude]

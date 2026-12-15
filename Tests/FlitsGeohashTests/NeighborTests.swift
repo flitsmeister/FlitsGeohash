@@ -62,11 +62,11 @@ final class NeighborTests: XCTestCase {
             return type.init(.init(latitude: latitude, longitude: longitude))
         }
 
-        var cells = Set<LengthedGeohash<L>>()
-        for y in 0..<rows {
+        var cells: [LengthedGeohash<L>] = []
+        for y in (0..<rows).reversed() {
             for x in 0..<columns {
                 let center = cell(x, y)
-                cells.insert(center)
+                cells.append(center)
                 XCTAssertEqual(type.init(string: center.string), center)
                 let neighbors = center.neighbors()
                 XCTAssertEqual(neighbors.north, cell(x, y + 1))
@@ -80,6 +80,10 @@ final class NeighborTests: XCTestCase {
                 XCTAssertEqual(neighbors.allNeighbors(and: center).count, 9)
             }
         }
-        XCTAssertEqual(cells.count, columns * rows)
+        XCTAssertEqual(Set(cells).count, columns * rows)
+        let world = type.hashesForRegion(
+            centerCoordinate: .init(latitude: 0, longitude: 0), latitudeDelta: 180, longitudeDelta: 360
+        )
+        XCTAssertEqual(world, cells)
     }
 }

@@ -8,7 +8,7 @@ extension LengthedGeohash {
     @inlinable
     public init(_ coordinate: CLLocationCoordinate2D) {
         precondition(CLLocationCoordinate2DIsValid(coordinate), "Invalid coordinate")
-        let grid = GeohashGrid(length: Self.length)
+        let grid = GeohashGrid(bitCount: Self.bitCount)
         self.init(bits: grid.packed(x: grid.column(coordinate.longitude), y: grid.row(coordinate.latitude)))
     }
 
@@ -21,18 +21,17 @@ extension LengthedGeohash {
         latitudeDelta: CLLocationDegrees,
         longitudeDelta: CLLocationDegrees
     ) -> [Self] {
-        let center = centerCoordinate
-        guard CLLocationCoordinate2DIsValid(center),
+        guard CLLocationCoordinate2DIsValid(centerCoordinate),
               latitudeDelta.isFinite, latitudeDelta >= 0,
               longitudeDelta.isFinite, longitudeDelta >= 0 else {
             return []
         }
 
-        let grid = GeohashGrid(length: length)
-        let west = grid.column(center.longitude - longitudeDelta / 2)
-        let east = grid.column(center.longitude + longitudeDelta / 2)
-        let north = grid.row(center.latitude + latitudeDelta / 2)
-        let south = grid.row(center.latitude - latitudeDelta / 2)
+        let grid = GeohashGrid(bitCount: bitCount)
+        let west = grid.column(centerCoordinate.longitude - longitudeDelta / 2)
+        let east = grid.column(centerCoordinate.longitude + longitudeDelta / 2)
+        let north = grid.row(centerCoordinate.latitude + latitudeDelta / 2)
+        let south = grid.row(centerCoordinate.latitude - latitudeDelta / 2)
         let count = GeohashGrid.cellCount(width: east - west + 1, height: north - south + 1)
 
         return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
@@ -59,9 +58,9 @@ struct GeohashGrid {
     @usableFromInline let latitudeBits: Int
 
     @usableFromInline
-    init(length: Int) {
-        longitudeBits = (length * 5 + 1) / 2
-        latitudeBits = length * 5 / 2
+    init(bitCount: Int) {
+        longitudeBits = (bitCount + 1) / 2
+        latitudeBits = bitCount / 2
     }
 
     @inlinable
