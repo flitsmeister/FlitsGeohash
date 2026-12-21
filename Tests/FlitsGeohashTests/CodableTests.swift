@@ -27,11 +27,11 @@ final class CodableTests: XCTestCase {
     }
 
     func testBase32CodingPreservesLeadingZerosAndNormalizesCase() throws {
-        let data = Data(#"["0Z","10"]"#.utf8)
-        let cells = try JSONDecoder().decode([Base32Geohash<GeohashLength2>].self, from: data)
-        XCTAssertEqual(cells.map(\.value.rawValue), [31, 32])
+        let data = Data(#"["0bZ","0Bz","0bz","0BZ"]"#.utf8)
+        let cells = try JSONDecoder().decode([Base32Geohash<GeohashLength3>].self, from: data)
+        XCTAssertEqual(cells.map(\.value.rawValue), [351, 351, 351, 351])
         let encoded = try JSONEncoder().encode(cells)
-        XCTAssertEqual(String(decoding: encoded, as: UTF8.self), #"["0z","10"]"#)
+        XCTAssertEqual(String(decoding: encoded, as: UTF8.self), #"["0bz","0bz","0bz","0bz"]"#)
     }
 
     func testBase32CodingRejectsWrongLengthInvalidDigitsAndNumbers() {

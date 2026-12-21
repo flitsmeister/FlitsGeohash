@@ -7,7 +7,7 @@ public enum GeohashDirection: UInt32, Sendable {
 }
 
 /// A fixed-precision cell stored in a single UInt64.
-public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashable, Sendable {
+public struct LengthedGeohash<Length: GeohashLengthed>: RawRepresentable, Hashable, Codable, Sendable {
     /// Right-aligned base32 digits, five bits each, most significant digit first.
     /// The length is carried by the type, including any leading zero digits.
     public let rawValue: UInt64
