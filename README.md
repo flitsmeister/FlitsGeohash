@@ -102,6 +102,31 @@ if let parsed = Geohash5(string: "U4PRU") {
 
 `rawValue` stores five bits per digit, right-aligned with the first digit most significant. `init?(rawValue:)` rejects bits outside the selected precision. Store the length separately when mixing precisions. For example, `"z"` and `"0z"` both have raw value 31.
 
+### Use with Codable
+
+`LengthedGeohash` encodes as one `UInt64`. The decoding type supplies the precision;
+values with bits outside that precision are rejected. Use `Base32Geohash` when an
+API or existing data expects geohash strings. It encodes one lowercase string,
+preserving leading zeros, and rejects invalid text or text of the wrong length.
+
+```swift
+import Foundation
+import FlitsGeohash
+
+let cell = Geohash2(rawValue: 31)!
+let encoder = JSONEncoder()
+let decoder = JSONDecoder()
+
+let packedData = try encoder.encode(cell) // 31
+let packed = try decoder.decode(Geohash2.self, from: packedData)
+
+let base32Data = try encoder.encode(Base32Geohash(cell)) // "0z"
+let base32 = try decoder.decode(Base32Geohash<GeohashLength2>.self, from: base32Data).value
+```
+
+If JSON readers cannot represent integers above `2^53 - 1` exactly, use the base32
+form for geohashes of length 11 or 12.
+
 ## Migrating from 1.x
 
 - Choose a type at the call site. Replace runtime-length encoding and the coordinate extension with a constructor such as `Geohash5(coordinate)`.
